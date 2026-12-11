@@ -314,11 +314,23 @@ function scheduleLightsAutoOff(idCancha, idReserva) {
   if (lightsAutoOffTimer) clearTimeout(lightsAutoOffTimer);
   const sec = Number(config.lightsAutoOffSec || 0);
   if (sec <= 0) return;
-  lightsAutoOffTimer = setTimeout(() => {
+  lightsAutoOffTimer = setTimeout(async () => {
     lightsAutoOffTimer = null;
-    sendCommand({ idCancha, tipo: 'luces', accion: 'apagar', origen: 'fin_reserva', idReserva }).catch((e) =>
-      console.error('[IOT] Error apagando luces automaticamente:', e.message)
-    );
+    try {
+      await Promise.all([
+        sendCommand({ idCancha, tipo: 'luces', accion: 'apagar', origen: 'fin_reserva', idReserva }),
+        sendCommand({
+          idCancha,
+          tipo: 'puerta',
+          accion: 'abrir',
+          origen: 'fin_reserva',
+          idReserva,
+          extra: { cierreAutoSeg: config.doorAutoCloseSec },
+        }),
+      ]);
+    } catch (e) {
+      console.error('[IOT] Error apagando luces y abriendo puerta de salida:', e.message);
+    }
   }, sec * 1000);
 }
 
