@@ -1,0 +1,86 @@
+# Despliegue en un servidor (producción / demostración pública).
+#   1) bash deploy/instalar.sh          (crea .env con claves aleatorias y levanta todo)
+#   2) https://SU-DOMINIO               (web)   ·   https://SU-DOMINIO/gemelo.html (gemelo 3D)
+# Diferencias con docker-compose.yml (desarrollo):
+#   - PostgreSQL, Mosquitto y la API NO publican puertos: solo se alcanzan por la red interna.
+#   - Todas las contraseñas y claves vienen de .env (generadas al instalar).
+#   - La web se compila y la sirve Caddy con https automático.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: cancha_smart
+      POSTGRES_USER: cancha_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env}
+      TZ: America/Santiago
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cancha_admin -d cancha_smart"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  mosquitto:
+    image: eclipse-mosquitto:2.0.18
+    entrypoint: ["/bin/sh", "/mosquitto/config/mosquitto-entrypoint.sh"]
+    environment:
+      MQTT_API_PASSWORD: ${MQTT_API_PASSWORD:?Falta MQTT_API_PASSWORD}
+      MQTT_GEMELO_PASSWORD: ${MQTT_GEMELO_PASSWORD:?Falta MQTT_GEMELO_PASSWORD}
+      MQTT_ESP32_PASSWORD: ${MQTT_ESP32_PASSWORD:?Falta MQTT_ESP32_PASSWORD}
+    volumes:
+      - ./deploy/mosquitto.prod.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./deploy/mosquitto-entrypoint.sh:/mosquitto/config/mosquitto-entrypoint.sh:ro
+      - ./mosquitto/acl:/mosquitto/config/acl:ro
+      - mq_data:/mosquitto/data
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://cancha_admin:${POSTGRES_PASSWORD}@postgres:5432/cancha_smart
+      MQTT_URL: mqtt://mosquitto:1883
+      MQTT_USER: api
+      MQTT_PASSWORD: ${MQTT_API_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET}
+      QR_SECRET: ${QR_SECRET:?Falta QR_SECRET}
+      CORS_ORIGIN: https://${DOMAIN:-localhost}
+      SEED_OWNER_PASSWORD: ${SEED_OWNER_PASSWORD:-Dueno2026!}
+      SEED_STAFF_PASSWORD: ${SEED_STAFF_PASSWORD:-Staff2026!}
+      SEED_PLAYER_PASSWORD: ${SEED_PLAYER_PASSWORD:-Jugador2026!}
+      SEED_OWNER_TOTP_SECRET: ${SEED_OWNER_TOTP_SECRET:-}
+      TZ: America/Santiago
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.web
+      args:
+        VITE_MQTT_GEMELO_PASSWORD: ${MQTT_GEMELO_PASSWORD}
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Falta SITE_ADDRESS (dominio o :80)}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+      - mosquitto
+    restart: unless-stopped
+
+volumes:
+  pg_data:
+  mq_data:
+  caddy_data:
+  caddy_config:

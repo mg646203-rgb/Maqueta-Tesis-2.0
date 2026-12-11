@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>CanCha Smart · Gemelo digital 3D</title>
+<style>
+:root{--bg:#07111b;--panel:#101e2b;--line:#294052;--text:#edf6f8;--muted:#91a8b5;--green:#45d483;--cyan:#53c9e8;--red:#ff7373;--amber:#f0c64b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,system-ui,Segoe UI,Arial;overflow:hidden}
+.app{height:100vh;display:grid;grid-template-rows:60px 1fr}
+.top{display:flex;align-items:center;justify-content:space-between;padding:0 20px;border-bottom:1px solid var(--line);background:#0b1722}
+.brand b{font-size:15px}.brand small{display:block;color:var(--muted);font-size:11px}
+.conn{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:30px;padding:6px 12px;font-size:11px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--red);box-shadow:0 0 8px var(--red)}.dot.on{background:var(--green);box-shadow:0 0 8px var(--green)}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 320px;min-height:0}
+.viewport{position:relative;min-width:0;background:radial-gradient(ellipse at 50% 45%,#1a3440,#08121c 75%)}#scene{position:absolute;inset:0}
+.viewtag{position:absolute;top:14px;left:16px;background:#091722d9;border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+.viewtag b{display:block;font-size:12px}.viewtag span{color:var(--muted);font-size:10px}
+.cams{display:flex;gap:5px;margin-top:8px}.cam{border:1px solid #365365;background:#142a38;color:#d9e9ed;border-radius:6px;padding:6px 8px;font-size:10px;cursor:pointer}.cam:hover{border-color:var(--cyan)}
+.toast{position:absolute;top:14px;right:14px;background:#0c2a20;border:1px solid #277e56;padding:10px 14px;border-radius:9px;opacity:0;transform:translateY(-8px);transition:.25s;pointer-events:none;font-size:12px}.toast.show{opacity:1;transform:none}
+.side{background:var(--panel);border-left:1px solid var(--line);padding:16px;overflow:auto}
+.side h2{font-size:14px;margin:0 0 4px}.sub{color:var(--muted);font-size:11px;margin:0 0 14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.stat{background:#0b1822;border:1px solid var(--line);padding:10px;border-radius:9px}.stat span{display:block;color:var(--muted);font-size:10px}.stat b{font-size:16px}
+.sec{border-top:1px solid var(--line);padding:12px 0}.sec h3{font-size:11px;color:#9eb4c0;text-transform:uppercase;letter-spacing:1px;margin:0 0 8px}
+.kv{display:flex;justify-content:space-between;font-size:11px;margin:4px 0;color:var(--muted)}.kv code{color:var(--text);font-size:10px}
+.log{height:260px;overflow:auto;background:#08141d;border:1px solid var(--line);border-radius:8px;padding:8px;font:10px/1.6 ui-monospace,monospace;color:#9eb8c3}
+.log div{border-bottom:1px solid #142633;padding:2px 0}.log .in{color:#7fd6f0}.log .out{color:#75e6a8}.log .err{color:#ff9b9b}
+.note{color:var(--muted);font-size:10px;margin-top:10px}
+@media(max-width:800px){body{overflow:auto}.app{height:auto}.main{grid-template-columns:1fr}.viewport{height:60vh}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><b>⚽ CanCha Smart · Gemelo digital 3D</b><small>Dispositivo virtual conectado al broker MQTT</small></div>
+    <div class="conn"><i class="dot" id="connDot"></i><span id="connText">Conectando al broker…</span></div>
+  </header>
+  <div class="main">
+    <section class="viewport">
+      <div id="scene"></div>
+      <div class="viewtag"><b>Cancha baby fútbol · Vista 3D</b><span>La puerta y las luces solo se mueven cuando llega una orden MQTT</span>
+        <div class="cams"><button class="cam" id="camAerial">Vista aérea</button><button class="cam" id="camField">Vista cancha</button><button class="cam" id="camAccess">Vista acceso</button></div>
+      </div>
+      <div class="toast" id="toast"></div>
+    </section>
+    <aside class="side">
+      <h2>Estado del dispositivo</h2>
+      <p class="sub">Este gemelo actúa como el controlador del recinto: recibe órdenes, las ejecuta y confirma.</p>
+      <div class="grid">
+        <div class="stat"><span>PUERTA</span><b id="doorState">CERRADA</b></div>
+        <div class="stat"><span>ILUMINACIÓN</span><b id="lightState">APAGADA</b></div>
+        <div class="stat"><span>ÓRDENES RECIBIDAS</span><b id="cmdCount">0</b></div>
+        <div class="stat"><span>RESERVA EN JUEGO</span><b id="resState" style="font-size:12px">—</b></div>
+      </div>
+      <div class="sec"><h3>Conexión</h3>
+        <div class="kv"><span>Broker</span><code id="brokerUrl"></code></div>
+        <div class="kv"><span>Dispositivo</span><code id="deviceId"></code></div>
+        <div class="kv"><span>Suscrito a</span><code id="subTopic"></code></div>
+      </div>
+      <div class="sec"><h3>Mensajes MQTT</h3><div class="log" id="log"></div>
+        <p class="note">Las órdenes llegan desde la API cuando se valida un QR o cuando el dueño/funcionario usa el control manual en la web.</p>
+      </div>
+    </aside>
+  </div>
+</div>
+<script type="module" src="/src/gemelo/main.js"></script>
+</body>
+</html>

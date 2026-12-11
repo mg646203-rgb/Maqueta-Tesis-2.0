@@ -1,0 +1,73 @@
+# Levanta toda la solución:  docker compose up --build
+#   Web (PWA) ........ http://localhost:5173  (celulares: https://IP-DEL-PC:5174)
+#   Gemelo 3D ........ http://localhost:5173/gemelo.html
+#   API REST ......... http://localhost:4000/api/v1/health
+#   Broker MQTT ...... localhost:1883 (TCP) y localhost:9001 (WebSockets)
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: cancha_smart
+      POSTGRES_USER: cancha_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cancha_dev_pass}
+      TZ: America/Santiago
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cancha_admin -d cancha_smart"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  mosquitto:
+    image: eclipse-mosquitto:2.0.18
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+    volumes:
+      - ./mosquitto:/mosquitto/config:ro
+      - mq_data:/mosquitto/data
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    environment:
+      DATABASE_URL: postgres://cancha_admin:${POSTGRES_PASSWORD:-cancha_dev_pass}@postgres:5432/cancha_smart
+      MQTT_URL: mqtt://mosquitto:1883
+      MQTT_USER: api
+      MQTT_PASSWORD: ${MQTT_API_PASSWORD:-api_dev_pass}
+      JWT_SECRET: ${JWT_SECRET:-dev-jwt-secret-cambiar-en-produccion}
+      QR_SECRET: ${QR_SECRET:-dev-qr-secret-cambiar-en-produccion}
+      SEED_OWNER_TOTP_SECRET: ${SEED_OWNER_TOTP_SECRET:-}
+      TZ: America/Santiago
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+    restart: unless-stopped
+
+  web:
+    image: node:20-alpine
+    working_dir: /app
+    # 5173: http para el notebook · 5174: https para el lector QR en celulares
+    command: sh -c "npm ci && (HTTPS=1 npx vite --host 0.0.0.0 --port 5174 --strictPort &) && npx vite --host 0.0.0.0 --port 5173 --strictPort"
+    ports:
+      - "5173:5173"
+      - "5174:5174"
+    volumes:
+      - .:/app
+      - web_node_modules:/app/node_modules
+    depends_on:
+      - api
+
+volumes:
+  pg_data:
+  mq_data:
+  web_node_modules:

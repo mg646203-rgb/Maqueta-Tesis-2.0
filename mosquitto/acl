@@ -1,0 +1,19 @@
+# Cada cliente solo puede usar los tópicos que necesita (mínimo privilegio).
+
+# La API publica órdenes y escucha confirmaciones/estados.
+user api
+topic readwrite cancha/#
+
+# ESP32 físico: recibe órdenes y publica su ack, estado y presencia.
+user esp32
+topic read cancha/+/cmd/#
+topic write cancha/+/ack
+topic write cancha/+/estado/ESP32-PILOTO-01
+topic write cancha/+/online/ESP32-PILOTO-01
+
+# Gemelo digital 3D: mismos permisos que un dispositivo.
+user gemelo
+topic read cancha/+/cmd/#
+topic write cancha/+/ack
+topic write cancha/+/estado/GEMELO-3D
+topic write cancha/+/online/GEMELO-3D

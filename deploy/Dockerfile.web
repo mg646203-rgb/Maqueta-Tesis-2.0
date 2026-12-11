@@ -1,0 +1,14 @@
+# 1) Compila la web (React + gemelo 3D)
+FROM node:20-alpine AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+ARG VITE_MQTT_GEMELO_PASSWORD
+ENV VITE_MQTT_GEMELO_PASSWORD=$VITE_MQTT_GEMELO_PASSWORD
+RUN npx vite build
+
+# 2) La sirve con Caddy (https automático)
+FROM caddy:2-alpine
+COPY deploy/Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /app/dist /srv

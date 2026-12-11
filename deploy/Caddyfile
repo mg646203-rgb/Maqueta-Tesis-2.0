@@ -1,0 +1,31 @@
+# Servidor web de producción: entrega la web compilada y reenvía la API y MQTT.
+# SITE_ADDRESS = dominio (https automático con Let's Encrypt) o ":80" si hay otro proxy delante.
+{$SITE_ADDRESS} {
+	encode gzip
+
+	# API REST y eventos en vivo (SSE: sin buffer)
+	handle /api/* {
+		reverse_proxy api:4000 {
+			flush_interval -1
+		}
+	}
+
+	# Broker MQTT por WebSockets seguros (wss) para el gemelo 3D
+	handle /mqtt* {
+		reverse_proxy mosquitto:9001
+	}
+
+	# Web (PWA) y gemelo 3D
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}
